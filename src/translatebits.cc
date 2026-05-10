@@ -27,14 +27,15 @@ using namespace std;
 TriggerBits AlwaysTrigger(~(uint64_t)0);
 MaskBits AutoMask(0);
 
-void handleBitToString(Rule& rule, string &out_s, uint64_t bits)
+bool handleBitToString(Rule& rule, string &out_s, uint64_t bits)
 {
     string s;
+    bool matched = false;
 
     if (rule.trigger != AlwaysTrigger && (bits & rule.trigger.intValue()) == 0 )
     {
         // The trigger bits are needed and there are no trigger bits. Ignore this rule.
-        return;
+        return false;
     }
 
     uint64_t mask = rule.mask.intValue();
@@ -66,8 +67,14 @@ void handleBitToString(Rule& rule, string &out_s, uint64_t bits)
         {
             if ((bits & from) != 0 )
             {
-                s += m.to+" ";
+                s += m.to+rule.separator;
                 bits = bits & ~m.from; // Remove the handled bit.
+                matched = true;
+                if (rule.first_match_only)
+                {
+                    bits = 0;
+                    break;
+                }
             }
         }
 
@@ -75,7 +82,13 @@ void handleBitToString(Rule& rule, string &out_s, uint64_t bits)
         {
             if ((bits & from) == 0)
             {
-                s += m.to+" ";
+                s += m.to+rule.separator;
+                matched = true;
+                if (rule.first_match_only)
+                {
+                    bits = 0;
+                    break;
+                }
             }
             else
             {
@@ -88,25 +101,27 @@ void handleBitToString(Rule& rule, string &out_s, uint64_t bits)
         // Oups, there are set bits that we have not handled....
         string tmp;
         strprintf(&tmp, "%s_%X", rule.name.c_str(), bits);
-        s += tmp+" ";
+        s += tmp+rule.separator;
     }
 
     if (s == "")
     {
-        s = rule.default_message.stringValue()+" ";
+        s = rule.default_message.stringValue()+rule.separator;
     }
 
     out_s += s;
+    return matched;
 }
 
-void handleIndexToString(Rule& rule, string &out_s, uint64_t bits)
+bool handleIndexToString(Rule& rule, string &out_s, uint64_t bits)
 {
     string s;
+    bool found = false;
 
     if (rule.trigger != AlwaysTrigger && (bits & rule.trigger.intValue()) == 0 )
     {
         // The trigger bits are needed and there are no trigger bits. Ignore this rule.
-        return;
+        return false;
     }
 
     uint64_t mask = rule.mask.intValue();
@@ -122,7 +137,6 @@ void handleIndexToString(Rule& rule, string &out_s, uint64_t bits)
     }
 
     bits = bits & mask;
-    bool found = false;
     for (Map& m : rule.map)
     {
         assert(m.test == TestBit::Set);
@@ -149,16 +163,18 @@ void handleIndexToString(Rule& rule, string &out_s, uint64_t bits)
     }
 
     out_s += s;
+    return found;
 }
 
-void handleDecimalsToString(Rule& rule, string &out_s, uint64_t bits)
+bool handleDecimalsToString(Rule& rule, string &out_s, uint64_t bits)
 {
     string s;
+    bool matched = false;
 
     if (rule.trigger != AlwaysTrigger && (bits & rule.trigger.intValue()) == 0 )
     {
         // The trigger bits are needed and there are no trigger bits. Ignore this rule.
-        return;
+        return false;
     }
 
     uint64_t mask = rule.mask.intValue();
@@ -194,6 +210,8 @@ void handleDecimalsToString(Rule& rule, string &out_s, uint64_t bits)
         {
             s += m.to+" ";
             number -= num;
+            matched = true;
+            if (rule.first_match_only) break;
         }
     }
     if (number > 0)
@@ -205,27 +223,26 @@ void handleDecimalsToString(Rule& rule, string &out_s, uint64_t bits)
     }
 
     out_s += s;
+    return matched;
 }
 
-void handleRule(Rule& rule, string &s, uint64_t bits)
+bool handleRule(Rule& rule, string &s, uint64_t bits)
 {
     switch (rule.type)
     {
     case MapType::BitToString:
-        handleBitToString(rule, s, bits);
-        break;
+        return handleBitToString(rule, s, bits);
 
     case MapType::IndexToString:
-        handleIndexToString(rule, s, bits);
-        break;
+        return handleIndexToString(rule, s, bits);
 
     case MapType::DecimalsToString:
-        handleDecimalsToString(rule, s, bits);
-        break;
+        return handleDecimalsToString(rule, s, bits);
 
     default:
         assert(0);
     }
+    return false;
 }
 
 string Lookup::translate(uint64_t bits)
@@ -235,8 +252,27 @@ string Lookup::translate(uint64_t bits)
     for (Rule& r : rules)
     {
         string s;
-        handleRule(r, s, bits);
-        total = joinStatusEmptyStrings(total, s);
+        bool matched = handleRule(r, s, bits);
+
+        if (r.separator != " ")
+        {
+            // Trim trailing separator
+            while (s.size() > 0 && s.back() == r.separator.back()) s.pop_back();
+            if (total.empty()) total = s;
+            else if (!s.empty()) total = total + r.separator + s;
+        }
+        else
+        {
+            total = joinStatusEmptyStrings(total, s);
+        }
+
+        if (r.stop_if_matched && matched) break;
+    }
+
+    if (!rules.empty() && rules[0].separator != " ")
+    {
+        // Custom separator: preserve definition order (items already in map order)
+        return total;
     }
 
     while (total.size() > 0 && total.back() == ' ') total.pop_back();

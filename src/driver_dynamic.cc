@@ -35,6 +35,7 @@ void check_detection_triplets(DriverInfo *di, string file);
 string check_field_name(const char *name, DriverDynamic *dd);
 string check_field_ixml(const char *ixml, DriverDynamic *dd);
 bool check_field_match_entire_payload(const char *mep, DriverDynamic *dd);
+bool check_boolean_property(const char *value, const char *property, DriverDynamic *dd, bool default_value = false);
 string check_field_info(const char *info, DriverDynamic *dd);
 ReadableString check_field_readable_string(const char *rs_s, DriverDynamic *dd);
 Quantity check_field_quantity(const char *quantity_s, DriverDynamic *dd);
@@ -157,6 +158,12 @@ DriverDynamic::DriverDynamic(MeterInfo &mi, DriverInfo &di) :
                 di.name().str().c_str(),
                 fileName().c_str());
 
+        const char *transform_payload_s = xmqGetString(doc, "/driver/transform_payload");
+        if (transform_payload_s && string(transform_payload_s) == "diehl_prios")
+        {
+            setDiehlPriosDecode(true);
+        }
+
         xmqForeach(doc, "/driver/library/use", (XMQNodeCallback)add_use, this);
         xmqForeach(doc, "/driver/fields/field", (XMQNodeCallback)add_field, this);
 
@@ -245,11 +252,11 @@ XMQProceed DriverDynamic::add_detect(XMQDoc *doc, XMQNodePtr detect, DriverInfo 
         }
     }
 
-    if (version > 255 || version < 0)
+    if (version > 255 || version < -1)
     {
         warning("(driver) error in %s, bad version in mvt triplet: %02x\n"
                 "%s\n"
-                "The version must be a hex value from 00 to ff.\n"
+                "The version must be a hex value from 00 to ff, or -1 as a wildcard.\n"
                 "%s\n",
                 di->getDynamicFileName().c_str(),
                 version,
@@ -258,11 +265,11 @@ XMQProceed DriverDynamic::add_detect(XMQDoc *doc, XMQNodePtr detect, DriverInfo 
         return XMQ_CONTINUE;
     }
 
-    if (type > 255 || type < 0)
+    if (type > 255 || type < -1)
     {
         warning("(driver) error in %s, bad type in mvt triplet: %02x\n"
                 "%s\n"
-                "The type must be a hex value from 00 to ff.\n"
+                "The type must be a hex value from 00 to ff, or -1 as a wildcard.\n"
                 "%s\n",
                 di->getDynamicFileName().c_str(),
                 type,
@@ -270,6 +277,9 @@ XMQProceed DriverDynamic::add_detect(XMQDoc *doc, XMQNodePtr detect, DriverInfo 
                 line);
         return XMQ_CONTINUE;
     }
+
+    if (version == -1) version = 0xff;
+    if (type == -1) type = 0xff;
 
     string mfct_flag = manufacturerFlag(mfct_code);
     debug("(driver) %s register detection from \"%s\" mvt=%s,%02x,%02x\n",
@@ -596,15 +606,23 @@ XMQProceed DriverDynamic::add_lookup(XMQDoc *doc, XMQNodePtr lookup, DriverDynam
     const char *name = xmqGetStringRel(doc, "name", lookup);
     Translate::MapType map_type = checked_map_type(xmqGetStringRel(doc, "map_type", lookup), dd);
     uint64_t mask_bits = checked_mask_bits(xmqGetStringRel(doc, "mask_bits", lookup), dd);
+    const char *trigger_bits_s = xmqGetStringRel(doc, "trigger_bits", lookup);
     const char *default_message = xmqGetStringRel(doc, "default_message", lookup);
+    const char *separator = xmqGetStringRel(doc, "separator", lookup);
+    bool first_match_only = check_boolean_property(xmqGetStringRel(doc, "first_match_only", lookup), "first_match_only", dd);
+    bool stop_if_matched = check_boolean_property(xmqGetStringRel(doc, "stop_if_matched", lookup), "stop_if_matched", dd);
 
     if (default_message == NULL) default_message = "";
 
     Translate::Rule rule = Translate::Rule(name, map_type);
     dd->tmp_rule_ = &rule;
 
+    if (trigger_bits_s != NULL) rule.set(TriggerBits(checked_mask_bits(trigger_bits_s, dd)));
     rule.set(MaskBits(mask_bits));
     rule.set(DefaultMessage(default_message));
+    if (separator != NULL) rule.setSeparator(string(separator));
+    if (first_match_only) rule.setFirstMatchOnly(true);
+    if (stop_if_matched) rule.setStopIfMatched(true);
 
     xmqForeachRel(doc, "map", (XMQNodeCallback)add_map, dd, lookup);
 
@@ -824,6 +842,19 @@ bool check_field_match_entire_payload(const char *mep, DriverDynamic *dd)
             dd->fileName().c_str(), mep);
 
     return false;
+}
+
+bool check_boolean_property(const char *value, const char *property, DriverDynamic *dd, bool default_value)
+{
+    if (!value) return default_value;
+
+    if (!strcmp(value, "true")) return true;
+    if (!strcmp(value, "false")) return false;
+
+    warning("(driver) error in %s, %s must be true/false not \"%s\"\n",
+            dd->fileName().c_str(), property, value);
+
+    return default_value;
 }
 
 Quantity check_field_quantity(const char *quantity_s, DriverDynamic *dd)

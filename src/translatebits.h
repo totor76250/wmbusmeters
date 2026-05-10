@@ -92,6 +92,9 @@ namespace Translate
         MaskBits mask; // Bits to be used are set as 1.
         DefaultMessage default_message; // If no bits are set print this, typically "OK" or "".
         std::vector<Map> map;
+        std::string separator = " "; // Separator between matched names, default space.
+        bool first_match_only = false; // Stop this rule after the first successful map match.
+        bool stop_if_matched = false; // Stop the whole lookup when this rule has matched.
 
         Rule() {};
         Rule(std::string n, MapType t, TriggerBits tr, MaskBits mb, std::string dm, std::vector<Map> m)
@@ -102,6 +105,9 @@ namespace Translate
         Rule &set(MaskBits m) { mask = m; return *this; }
         Rule &set(DefaultMessage m) { default_message = m; return *this; }
         Rule &add(Map m) { map.push_back(m); return *this; }
+        Rule &setSeparator(std::string s) { separator = s; return *this; }
+        Rule &setFirstMatchOnly(bool v) { first_match_only = v; return *this; }
+        Rule &setStopIfMatched(bool v) { stop_if_matched = v; return *this; }
     };
 
     struct Lookup
