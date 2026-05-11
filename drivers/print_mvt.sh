@@ -7,4 +7,7 @@ M=$(echo "$1" | cut -f 1 -d ',')
 V=$(echo "$1" | cut -f 2 -d ',')
 T=$(echo "$1" | cut -f 3 -d ',')
 
+if [ "$V" = "-1" ]; then V=ff; fi
+if [ "$T" = "-1" ]; then T=ff; fi
+
 echo "    { { MANUFACTURER_${M},0x${V},0x${T} }, \"$DRIVER\" },"
