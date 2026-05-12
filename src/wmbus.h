@@ -184,7 +184,7 @@ struct LinkModeSet
     // Mark set as all linkmodes!
     void setAll() { set_ = (int)LinkMode::Any; }
     // For bit counting etc.
-    int asBits() { return set_; }
+    int asBits() { return static_cast<int>(set_); }
 
     // Return a human readable string.
     std::string hr();
@@ -412,11 +412,10 @@ struct Meter;
 
 struct Telegram
 {
-private:
-    Telegram(Telegram&t) { }
-
 public:
     Telegram() = default;
+    Telegram(const Telegram&) = default;
+    Telegram& operator=(const Telegram&) = default;
 
     AboutTelegram about;
 

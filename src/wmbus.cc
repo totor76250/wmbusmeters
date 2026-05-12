@@ -116,10 +116,10 @@ LinkMode toLinkMode(const char *arg)
 LinkModeSet parseLinkModes(string m)
 {
     LinkModeSet lms;
-    char buf[m.length()+1];
-    strcpy(buf, m.c_str());
+    vector<char> buf(m.length()+1);
+    strcpy(buf.data(), m.c_str());
     char *saveptr {};
-    const char *tok = strtok_r(buf, ",", &saveptr);
+    const char *tok = strtok_r(buf.data(), ",", &saveptr);
     while (tok != NULL)
     {
         LinkMode lm = toLinkMode(tok);
@@ -136,10 +136,10 @@ LinkModeSet parseLinkModes(string m)
 bool isValidLinkModes(string m)
 {
     LinkModeSet lms;
-    char buf[m.length()+1];
-    strcpy(buf, m.c_str());
+    vector<char> buf(m.length()+1);
+    strcpy(buf.data(), m.c_str());
     char *saveptr {};
-    const char *tok = strtok_r(buf, ",", &saveptr);
+    const char *tok = strtok_r(buf.data(), ",", &saveptr);
     while (tok != NULL)
     {
         LinkMode lm = toLinkMode(tok);
@@ -397,7 +397,7 @@ deque<SHA256_HASH> seen_telegrams;
 bool seen_this_telegram_before(vector<uchar> &frame)
 {
     SHA256_HASH hash;
-    Sha256Calculate(safeButUnsafeVectorPtr(frame), frame.size(), &hash);
+    Sha256Calculate(safeButUnsafeVectorPtr(frame), static_cast<uint32_t>(frame.size()), &hash);
 
     auto i = std::find(seen_telegrams.begin(), seen_telegrams.end(), hash);
 
@@ -784,7 +784,7 @@ void Telegram::addExplanationAndIncrementPos(vector<uchar>::iterator &pos, int l
     vsnprintf(buf, 1023, fmt, args);
     va_end(args);
 
-    Explanation e(parsed.size(), len, buf, k, u);
+    Explanation e(static_cast<int>(parsed.size()), len, buf, k, u);
     explanations.push_back(e);
     parsed.insert(parsed.end(), pos, pos+len);
     pos += len;
@@ -800,7 +800,7 @@ void Telegram::setExplanation(vector<uchar>::iterator &pos, int len, KindOfData 
     vsnprintf(buf, 1023, fmt, args);
     va_end(args);
 
-    Explanation e(distance(frame.begin(),pos), len, buf, k, u);
+    Explanation e(static_cast<int>(distance(frame.begin(),pos)), len, buf, k, u);
     explanations.push_back(e);
 }
 
@@ -877,7 +877,7 @@ bool expectedMore(int line)
 
 bool Telegram::parseMBusDLLandTPL(vector<uchar>::iterator &pos)
 {
-    int remaining = distance(pos, frame.end());
+    int remaining = static_cast<int>(distance(pos, frame.end()));
 
     if (remaining == 1 && *pos == 0xE5)
     {
@@ -921,7 +921,7 @@ bool Telegram::parseMBusDLLandTPL(vector<uchar>::iterator &pos)
     suffix_size = 2;
 
     dll_c = *pos;
-    addExplanationAndIncrementPos(pos, 1, KindOfData::PROTOCOL, Understanding::FULL, "%02x dll-c (%s)", dll_c, mbusCField(dll_c));
+    addExplanationAndIncrementPos(pos, 1, KindOfData::PROTOCOL, Understanding::FULL, "%02x dll-c (%s)", dll_c, mbusCField(static_cast<uchar>(dll_c)));
 
     mbus_primary_address = *pos;
     addExplanationAndIncrementPos(pos, 1, KindOfData::PROTOCOL, Understanding::FULL, "%02x dll-a primary (%d)", mbus_primary_address, mbus_primary_address);
@@ -945,7 +945,7 @@ bool Telegram::parseMBusDLLandTPL(vector<uchar>::iterator &pos)
 
 bool Telegram::parseDLL(vector<uchar>::iterator &pos)
 {
-    int remaining = distance(pos, frame.end());
+    int remaining = static_cast<int>(distance(pos, frame.end()));
     if (remaining == 0) return expectedMore(__LINE__);
 
     debug("(wmbus) parseDLL @%d %d\n", distance(frame.begin(), pos), remaining);
@@ -968,13 +968,13 @@ bool Telegram::parseDLL(vector<uchar>::iterator &pos)
 
     dll_a.resize(6);
     dll_id.resize(4);
-    for (int i=0; i<6; ++i)
+    for (size_t i = 0; i < 6; ++i)
     {
-        dll_a[i] = *(pos+i);
+        dll_a[i] = *(pos+static_cast<vector<uchar>::difference_type>(i));
         if (i<4)
         {
-            dll_id_b[i] = *(pos+i);
-            dll_id[i] = *(pos+3-i);
+            dll_id_b[i] = *(pos+static_cast<vector<uchar>::difference_type>(i));
+            dll_id[i] = *(pos+static_cast<vector<uchar>::difference_type>(3-i));
         }
     }
     // Add dll_id to ids.
@@ -1007,7 +1007,7 @@ string Telegram::toStringFromELLSN(int sn)
 
 bool Telegram::parseELL(vector<uchar>::iterator &pos)
 {
-    int remaining = distance(pos, frame.end());
+    int remaining = static_cast<int>(distance(pos, frame.end()));
     if (remaining == 0) return false;
 
     debug("(wmbus) parseELL @%d %d\n", distance(frame.begin(), pos), remaining);
@@ -1015,7 +1015,7 @@ bool Telegram::parseELL(vector<uchar>::iterator &pos)
     if (!isCiFieldOfType(ci_field, CI_TYPE::ELL)) return true;
     addExplanationAndIncrementPos(pos, 1, KindOfData::PROTOCOL, Understanding::FULL, "%02x ell-ci-field (%s)",
                                   ci_field, ciType(ci_field).c_str());
-    ell_ci = ci_field;
+    ell_ci = static_cast<uchar>(ci_field);
     int len = ciFieldLength(ell_ci);
 
     if (remaining < len+1) return expectedMore(__LINE__);
@@ -1091,7 +1091,7 @@ bool Telegram::parseELL(vector<uchar>::iterator &pos)
 
         ell_sn_session = (ell_sn >> 0)  & 0x0f; // lowest 4 bits
         ell_sn_time = (ell_sn >> 4)  & 0x1ffffff; // next 25 bits
-        ell_sn_sec = (ell_sn >> 29) & 0x7; // next 3 bits.
+        ell_sn_sec = static_cast<uchar>((ell_sn >> 29) & 0x7); // next 3 bits.
         ell_sec_mode = fromIntToELLSecurityMode(ell_sn_sec);
         string info = toString(ell_sec_mode);
         addExplanationAndIncrementPos(pos, 4, KindOfData::PROTOCOL, Understanding::FULL, "%02x%02x%02x%02x sn (%s)",
@@ -1111,8 +1111,8 @@ bool Telegram::parseELL(vector<uchar>::iterator &pos)
         ell_pl_crc_b[1] = *(pos+1);
         ell_pl_crc = (ell_pl_crc_b[1] << 8) | ell_pl_crc_b[0];
 
-        int dist = distance(frame.begin(), pos+2);
-        int len = distance(pos+2, frame.end());
+        size_t dist = static_cast<size_t>(distance(frame.begin(), pos+2));
+        size_t len = static_cast<size_t>(distance(pos+2, frame.end()));
         uint16_t check = crc16_EN13757(&(frame[dist]), len);
 
         addExplanationAndIncrementPos(pos, 2, KindOfData::PROTOCOL, Understanding::FULL,
@@ -1131,7 +1131,7 @@ bool Telegram::parseELL(vector<uchar>::iterator &pos)
             decryption_failed = true;
 
             // Log the content as failed decryption.
-            int num_encrypted_bytes = frame.end()-pos;
+            int num_encrypted_bytes = static_cast<int>(frame.end()-pos);
             string info = bin2hex(pos, frame.end(), num_encrypted_bytes);
             info += " failed decryption. Wrong key?";
             addExplanationAndIncrementPos(pos, num_encrypted_bytes, KindOfData::CONTENT, Understanding::ENCRYPTED, info.c_str());
@@ -1162,7 +1162,7 @@ bool Telegram::parseELL(vector<uchar>::iterator &pos)
 
 bool Telegram::parseNWL(vector<uchar>::iterator &pos)
 {
-    int remaining = distance(pos, frame.end());
+    int remaining = static_cast<int>(distance(pos, frame.end()));
     if (remaining == 0) return false;
 
     debug("(wmbus) parseNWL @%d %d\n", distance(frame.begin(), pos), remaining);
@@ -1187,7 +1187,7 @@ bool Telegram::parseAFL(vector<uchar>::iterator &pos)
     // 90 0F (len) 002C (fc) 25 (mc) 49EE 0A00 77C1 9D3D 1A08 ABCD --- 729067296179161102F
     // 90 0F (len) 002C (fc) 25 (mc) 0C39 0000 ED17 6BBB B159 1ADB --- 7A1D003007103EA
 
-    int remaining = distance(pos, frame.end());
+    int remaining = static_cast<int>(distance(pos, frame.end()));
     if (remaining == 0) return false;
 
     debug("(wmbus) parseAFL @%d %d\n", distance(frame.begin(), pos), remaining);
@@ -1196,7 +1196,7 @@ bool Telegram::parseAFL(vector<uchar>::iterator &pos)
     if (!isCiFieldOfType(ci_field, CI_TYPE::AFL)) return true;
     addExplanationAndIncrementPos(pos, 1, KindOfData::PROTOCOL, Understanding::FULL, "%02x afl-ci-field (%s)",
                                   ci_field, ciType(ci_field).c_str());
-    afl_ci = ci_field;
+    afl_ci = static_cast<uchar>(ci_field);
 
     afl_len = *pos;
     addExplanationAndIncrementPos(pos, 1, KindOfData::PROTOCOL, Understanding::FULL, "%02x afl-len (%d)",
@@ -1454,9 +1454,9 @@ bool Telegram::parseShortTPL(std::vector<uchar>::iterator &pos)
 
     CHECK(1);
     tpl_sts = *pos;
-    tpl_sts_offset = distance(frame.begin(), pos);
+    tpl_sts_offset = static_cast<int>(distance(frame.begin(), pos));
     addExplanationAndIncrementPos(pos, 1, KindOfData::PROTOCOL, Understanding::FULL,
-                                  "%02x tpl-sts-field (%s)", tpl_sts, decodeTPLStatusByteOnlyStandardBits(tpl_sts).c_str());
+                                  "%02x tpl-sts-field (%s)", tpl_sts, decodeTPLStatusByteOnlyStandardBits(static_cast<uchar>(tpl_sts)).c_str());
     bool ok = parseTPLConfig(pos);
     if (!ok) return false;
 
@@ -1475,9 +1475,9 @@ bool Telegram::parseLongTPL(std::vector<uchar>::iterator &pos)
     tpl_id_b[3] = *(pos+3);
 
     tpl_a.resize(6);
-    for (int i=0; i<4; ++i)
+    for (size_t i = 0; i < 4; ++i)
     {
-        tpl_a[i] = *(pos+i);
+        tpl_a[i] = *(pos+static_cast<vector<uchar>::difference_type>(i));
     }
 
     addExplanationAndIncrementPos(pos, 4, KindOfData::PROTOCOL, Understanding::FULL,
@@ -1530,7 +1530,7 @@ bool Telegram::checkMAC(std::vector<uchar> &frame,
     string s = bin2hex(input);
     debug("(wmbus) input to mac %s\n", s.c_str());
     AES_CMAC(safeButUnsafeVectorPtr(mackey),
-             safeButUnsafeVectorPtr(input), input.size(),
+             safeButUnsafeVectorPtr(input), static_cast<int>(input.size()),
              safeButUnsafeVectorPtr(mac));
     string calculated = bin2hex(mac);
     debug("(wmbus) calculated mac %s\n", calculated.c_str());
@@ -1629,7 +1629,7 @@ bool Telegram::potentiallyDecrypt(vector<uchar>::iterator &pos)
         if ((a != 0x2f || b != 0x2f) && !FUZZING)
         {
             // Wrong key supplied.
-            int num_bytes = distance(pos, frame.end());
+            int num_bytes = static_cast<int>(distance(pos, frame.end()));
             string info = bin2hex(pos, frame.end(), num_bytes);
             info += " failed decryption. Wrong key?";
             addExplanationAndIncrementPos(pos, num_bytes, KindOfData::CONTENT, Understanding::ENCRYPTED, info.c_str());
@@ -1695,9 +1695,10 @@ bool Telegram::potentiallyDecrypt(vector<uchar>::iterator &pos)
                     return false;
                 }
 
-                string info =  bin2hex(pos, frame.end(), frame.end()-pos);
+                int encrypted_bytes = static_cast<int>(frame.end()-pos);
+                string info =  bin2hex(pos, frame.end(), encrypted_bytes);
                 info += " encrypted mac failed";
-                addExplanationAndIncrementPos(pos, frame.end()-pos, KindOfData::CONTENT, Understanding::ENCRYPTED, info.c_str());
+                addExplanationAndIncrementPos(pos, encrypted_bytes, KindOfData::CONTENT, Understanding::ENCRYPTED, info.c_str());
                 if (meter_keys->confidentiality_key.size() > 0)
                 {
                     // Only fail if we gave an explicit key.
@@ -1795,8 +1796,8 @@ bool Telegram::parse_TPL_72(vector<uchar>::iterator &pos)
 
     bool decrypt_ok = potentiallyDecrypt(pos);
 
-    header_size = distance(frame.begin(), pos);
-    int remaining = distance(pos, frame.end())-suffix_size;
+    header_size = static_cast<int>(distance(frame.begin(), pos));
+    size_t remaining = static_cast<size_t>(distance(pos, frame.end())-suffix_size);
 
     if (decrypt_ok)
     {
@@ -1812,8 +1813,8 @@ bool Telegram::parse_TPL_72(vector<uchar>::iterator &pos)
 
 bool Telegram::parse_TPL_78(vector<uchar>::iterator &pos)
 {
-    header_size = distance(frame.begin(), pos);
-    int remaining = distance(pos, frame.end())-suffix_size;
+    header_size = static_cast<int>(distance(frame.begin(), pos));
+    size_t remaining = static_cast<size_t>(distance(pos, frame.end())-suffix_size);
     parseDV(this, frame, pos, remaining, &dv_entries);
 
     return true;
@@ -1825,24 +1826,24 @@ bool Telegram::parse_TPL_79(vector<uchar>::iterator &pos)
     CHECK(2);
     uchar ecrc0 = *(pos+0);
     uchar ecrc1 = *(pos+1);
-    size_t offset = distance(frame.begin(), pos);
+    size_t offset = static_cast<size_t>(distance(frame.begin(), pos));
     addExplanationAndIncrementPos(pos, 2, KindOfData::PROTOCOL, Understanding::FULL,
                                   "%02x%02x format signature", ecrc0, ecrc1);
     format_signature = ecrc1<<8 | ecrc0;
 
     vector<uchar> format_bytes;
-    bool ok = loadFormatBytesFromSignature(format_signature, &format_bytes);
+    bool ok = loadFormatBytesFromSignature(static_cast<uint16_t>(format_signature), &format_bytes);
     if (!ok) {
         // We have not yet seen a long frame, but we know the formats for some
         // meter specific hashes.
         ok = findFormatBytesFromKnownMeterSignatures(&format_bytes);
         if (!ok)
         {
-            addMoreExplanation(offset, " (unknown)");
-            int num_compressed_bytes = distance(pos, frame.end());
+            addMoreExplanation(static_cast<int>(offset), " (unknown)");
+            int num_compressed_bytes = static_cast<int>(distance(pos, frame.end()));
             string info = bin2hex(pos, frame.end(), num_compressed_bytes);
             info += " compressed and signature unknown";
-            addExplanationAndIncrementPos(pos, distance(pos, frame.end()), KindOfData::CONTENT, Understanding::COMPRESSED, info.c_str());
+            addExplanationAndIncrementPos(pos, num_compressed_bytes, KindOfData::CONTENT, Understanding::COMPRESSED, info.c_str());
 
             verbose("(wmbus) ignoring compressed telegram since format signature hash 0x%02x is yet unknown.\n"
                     "     this is not a problem, since you only need wait for at most 8 telegrams\n"
@@ -1861,8 +1862,8 @@ bool Telegram::parse_TPL_79(vector<uchar>::iterator &pos)
     addExplanationAndIncrementPos(pos, 2, KindOfData::PROTOCOL, Understanding::FULL,
                                   "%02x%02x data crc", ecrc2, ecrc3);
 
-    header_size = distance(frame.begin(), pos);
-    int remaining = distance(pos, frame.end())-suffix_size;
+    header_size = static_cast<int>(distance(frame.begin(), pos));
+    size_t remaining = static_cast<size_t>(distance(pos, frame.end())-suffix_size);
 
     parseDV(this, frame, pos, remaining, &dv_entries, &format, format_bytes.size());
 
@@ -1933,8 +1934,8 @@ bool Telegram::parse_TPL_7A(vector<uchar>::iterator &pos)
 
     bool decrypt_ok = potentiallyDecrypt(pos);
 
-    header_size = distance(frame.begin(), pos);
-    int remaining = distance(pos, frame.end())-suffix_size;
+    header_size = static_cast<int>(distance(frame.begin(), pos));
+    size_t remaining = static_cast<size_t>(distance(pos, frame.end())-suffix_size);
 
     if (decrypt_ok)
     {
@@ -1949,7 +1950,7 @@ bool Telegram::parse_TPL_7A(vector<uchar>::iterator &pos)
 
 bool Telegram::parseTPL(vector<uchar>::iterator &pos)
 {
-    int remaining = distance(pos, frame.end());
+    int remaining = static_cast<int>(distance(pos, frame.end()));
     if (remaining == 0) return false;
 
     debug("(wmbus) parseTPL @%d %d\n", distance(frame.begin(), pos), remaining);
@@ -1988,8 +1989,8 @@ bool Telegram::parseTPL(vector<uchar>::iterator &pos)
         default:
         {
             // A0 to B7 are manufacturer specific.
-            header_size = distance(frame.begin(), pos);
-            int num_mfct_bytes = frame.end()-pos-suffix_size;
+            header_size = static_cast<int>(distance(frame.begin(), pos));
+            int num_mfct_bytes = static_cast<int>(frame.end()-pos-suffix_size);
             string info =  bin2hex(pos, frame.end(), num_mfct_bytes);
             info += " mfct specific";
             addExplanationAndIncrementPos(pos, num_mfct_bytes, KindOfData::CONTENT, Understanding::NONE, info.c_str());
@@ -1998,7 +1999,7 @@ bool Telegram::parseTPL(vector<uchar>::iterator &pos)
         }
     }
 
-    header_size = distance(frame.begin(), pos);
+    header_size = static_cast<int>(distance(frame.begin(), pos));
     if (parser_warns_)
     {
         warning("(wmbus) Not implemented tpl-ci %02x\n", tpl_ci);
@@ -2351,15 +2352,15 @@ string Telegram::analyzeParse(OutputFormat format, int *content_length, int *und
     }
 
     // Per-byte tracking: 0=not content, 1=content/not-understood, 2=content/understood
-    vector<int> byte_status(max_pos, 0);
-    vector<bool> is_protocol(max_pos, false);
+    vector<int> byte_status(static_cast<size_t>(max_pos), 0);
+    vector<bool> is_protocol(static_cast<size_t>(max_pos), false);
 
     for (auto& e : explanations)
     {
         if (e.kind == KindOfData::PROTOCOL)
         {
             // Protocol bytes override any previous content marking
-            for (int p = e.pos; p < e.pos + e.len && p < max_pos; p++)
+            for (size_t p = static_cast<size_t>(e.pos); p < static_cast<size_t>(e.pos + e.len) && p < static_cast<size_t>(max_pos); p++)
             {
                 byte_status[p] = 0;
                 is_protocol[p] = true;
@@ -2368,7 +2369,7 @@ string Telegram::analyzeParse(OutputFormat format, int *content_length, int *und
         else if (e.kind == KindOfData::CONTENT)
         {
             int level = (e.understanding >= Understanding::PARTIAL) ? 2 : 1;
-            for (int p = e.pos; p < e.pos + e.len && p < max_pos; p++)
+            for (size_t p = static_cast<size_t>(e.pos); p < static_cast<size_t>(e.pos + e.len) && p < static_cast<size_t>(max_pos); p++)
             {
                 // Do not let content override a protocol-marked position
                 if (!is_protocol[p] && level > byte_status[p])
@@ -2377,7 +2378,7 @@ string Telegram::analyzeParse(OutputFormat format, int *content_length, int *und
         }
     }
 
-    for (int p = 0; p < max_pos; p++)
+    for (size_t p = 0; p < static_cast<size_t>(max_pos); p++)
     {
         if (byte_status[p] >= 1) l++;
         if (byte_status[p] >= 2) u++;
@@ -3836,16 +3837,16 @@ string vif_7F_ManufacturerExtensionType(uchar dif, uchar vif, uchar vife)
 string vifeType(int dif, int vif, int vife)
 {
     if (vif == 0xfb) { // 0x7b without high bit
-        return vif_7B_FirstExtensionType(dif, vif, vife);
+        return vif_7B_FirstExtensionType(static_cast<uchar>(dif), static_cast<uchar>(vif), static_cast<uchar>(vife));
     }
     if (vif == 0xfd) { // 0x7d without high bit
-        return vif_7D_SecondExtensionType(dif, vif, vife);
+        return vif_7D_SecondExtensionType(static_cast<uchar>(dif), static_cast<uchar>(vif), static_cast<uchar>(vife));
     }
     if (vif == 0xef) { // 0x6f without high bit
-        return vif_6F_ThirdExtensionType(dif, vif, vife);
+        return vif_6F_ThirdExtensionType(static_cast<uchar>(dif), static_cast<uchar>(vif), static_cast<uchar>(vife));
     }
     if (vif == 0xff) { // 0x7f without high bit
-        return vif_7F_ManufacturerExtensionType(dif, vif, vife);
+        return vif_7F_ManufacturerExtensionType(static_cast<uchar>(dif), static_cast<uchar>(vif), static_cast<uchar>(vife));
     }
     vife = vife & 0x7f; // Strip the bit signifying more vifes after this.
     if (vife == 0x1f) {
@@ -4048,7 +4049,7 @@ string vifeType(int dif, int vif, int vife)
 double toDoubleFromBytes(vector<uchar> &bytes, int len) {
     double d = 0;
     for (int i=0; i<len; ++i) {
-        double x = bytes[i];
+        double x = bytes[static_cast<size_t>(i)];
         d += x*(256^i);
     }
     return d;
@@ -4057,9 +4058,9 @@ double toDoubleFromBytes(vector<uchar> &bytes, int len) {
 double toDoubleFromBCD(vector<uchar> &bytes, int len) {
     double d = 0;
     for (int i=0; i<len; ++i) {
-        double x = bytes[i]&0xf;
+        double x = bytes[static_cast<size_t>(i)]&0xf;
         d += x*(10^(i*2));
-        double xx = bytes[i]>>4;
+        double xx = bytes[static_cast<size_t>(i)]>>4;
         d += xx*(10^(1+i*2));
     }
     return d;
@@ -4072,27 +4073,27 @@ double dataAsDouble(int dif, int vif, int vife, string data)
 
     int t = dif & 0x0f;
     switch (t) {
-    case 0x0: return 0.0;
+    case 0x0: return 0;
     case 0x1: return toDoubleFromBytes(bytes, 1);
     case 0x2: return toDoubleFromBytes(bytes, 2);
     case 0x3: return toDoubleFromBytes(bytes, 3);
     case 0x4: return toDoubleFromBytes(bytes, 4);
-    case 0x5: return -1;  //  How is REAL stored?
+    case 0x5: return -1.0;  //  How is REAL stored?
     case 0x6: return toDoubleFromBytes(bytes, 6);
         // Note that for 64 bit data, storing it into a double might lose precision
         // since the mantissa is less than 64 bit. It is unlikely that anyone
         // really needs true 64 bit precision in their measurements from a physical meter though.
     case 0x7: return toDoubleFromBytes(bytes, 8);
-    case 0x8: return -1; // Selection for Readout?
+    case 0x8: return -1.0; // Selection for Readout?
     case 0x9: return toDoubleFromBCD(bytes, 1);
     case 0xA: return toDoubleFromBCD(bytes, 2);
     case 0xB: return toDoubleFromBCD(bytes, 3);
     case 0xC: return toDoubleFromBCD(bytes, 4);
-    case 0xD: return -1; // variable length
+    case 0xD: return -1.0; // variable length
     case 0xE: return toDoubleFromBCD(bytes, 6);
-    case 0xF: return -1; // Special Functions
+    case 0xF: return -1.0; // Special Functions
     }
-    return -1;
+    return -1.0;
 }
 
 uint64_t dataAsUint64(int dif, int vif, int vife, string data)
@@ -4102,27 +4103,27 @@ uint64_t dataAsUint64(int dif, int vif, int vife, string data)
 
     int t = dif & 0x0f;
     switch (t) {
-    case 0x0: return 0.0;
-    case 0x1: return toDoubleFromBytes(bytes, 1);
-    case 0x2: return toDoubleFromBytes(bytes, 2);
-    case 0x3: return toDoubleFromBytes(bytes, 3);
-    case 0x4: return toDoubleFromBytes(bytes, 4);
-    case 0x5: return -1;  //  How is REAL stored?
-    case 0x6: return toDoubleFromBytes(bytes, 6);
+    case 0x0: return 0;
+    case 0x1: return static_cast<uint64_t>(toDoubleFromBytes(bytes, 1));
+    case 0x2: return static_cast<uint64_t>(toDoubleFromBytes(bytes, 2));
+    case 0x3: return static_cast<uint64_t>(toDoubleFromBytes(bytes, 3));
+    case 0x4: return static_cast<uint64_t>(toDoubleFromBytes(bytes, 4));
+    case 0x5: return static_cast<uint64_t>(-1);  //  How is REAL stored?
+    case 0x6: return static_cast<uint64_t>(toDoubleFromBytes(bytes, 6));
         // Note that for 64 bit data, storing it into a double might lose precision
         // since the mantissa is less than 64 bit. It is unlikely that anyone
         // really needs true 64 bit precision in their measurements from a physical meter though.
-    case 0x7: return toDoubleFromBytes(bytes, 8);
-    case 0x8: return -1; // Selection for Readout?
-    case 0x9: return toDoubleFromBCD(bytes, 1);
-    case 0xA: return toDoubleFromBCD(bytes, 2);
-    case 0xB: return toDoubleFromBCD(bytes, 3);
-    case 0xC: return toDoubleFromBCD(bytes, 4);
-    case 0xD: return -1; // variable length
-    case 0xE: return toDoubleFromBCD(bytes, 6);
-    case 0xF: return -1; // Special Functions
+    case 0x7: return static_cast<uint64_t>(toDoubleFromBytes(bytes, 8));
+    case 0x8: return static_cast<uint64_t>(-1); // Selection for Readout?
+    case 0x9: return static_cast<uint64_t>(toDoubleFromBCD(bytes, 1));
+    case 0xA: return static_cast<uint64_t>(toDoubleFromBCD(bytes, 2));
+    case 0xB: return static_cast<uint64_t>(toDoubleFromBCD(bytes, 3));
+    case 0xC: return static_cast<uint64_t>(toDoubleFromBCD(bytes, 4));
+    case 0xD: return static_cast<uint64_t>(-1); // variable length
+    case 0xE: return static_cast<uint64_t>(toDoubleFromBCD(bytes, 6));
+    case 0xF: return static_cast<uint64_t>(-1); // Special Functions
     }
-    return -1;
+    return static_cast<uint64_t>(-1);
 }
 
 string linkModeName(LinkMode link_mode)
@@ -4838,7 +4839,9 @@ bool trimCRCsFrameFormatAInternal(std::vector<uchar> &payload, bool fail_is_ok)
             }
             return false;
         }
-        out.insert(out.end(), payload.begin()+pos, payload.begin()+pos+16);
+        out.insert(out.end(),
+               payload.begin()+static_cast<vector<uchar>::difference_type>(pos),
+               payload.begin()+static_cast<vector<uchar>::difference_type>(pos+16));
         if (!fail_is_ok)
         {
             debug("(wmbus) ff a dll crc mid %zu-%zu %04x ok\n", pos, to-1, calc_crc);
@@ -4860,7 +4863,9 @@ bool trimCRCsFrameFormatAInternal(std::vector<uchar> &payload, bool fail_is_ok)
             }
             return false;
         }
-        out.insert(out.end(), payload.begin()+pos, payload.begin()+tto);
+        out.insert(out.end(),
+               payload.begin()+static_cast<vector<uchar>::difference_type>(pos),
+               payload.begin()+static_cast<vector<uchar>::difference_type>(tto));
         if (!fail_is_ok)
         {
             debug("(wmbus) ff a dll crc final %zu-%zu %04x ok\n", pos, tto-1, calc_crc);
@@ -4869,7 +4874,7 @@ bool trimCRCsFrameFormatAInternal(std::vector<uchar> &payload, bool fail_is_ok)
 
     debugPayload("(wmbus) trimming frame A", payload);
 
-    out[0] = out.size()-1;
+    out[0] = static_cast<uchar>(out.size()-1);
     size_t new_len = out[0]+1;
     size_t old_size = payload.size();
     payload = out;
@@ -4923,7 +4928,7 @@ bool trimCRCsFrameFormatBInternal(std::vector<uchar> &payload, bool fail_is_ok)
         return false;
     }
 
-    out.insert(out.end(), payload.begin(), payload.begin()+crc1_pos);
+    out.insert(out.end(), payload.begin(), payload.begin()+static_cast<vector<uchar>::difference_type>(crc1_pos));
     if (!fail_is_ok)
     {
         debug("(wmbus) ff b dll crc first 0-%zu %04x ok\n", crc1_pos, calc_crc);
@@ -4946,7 +4951,9 @@ bool trimCRCsFrameFormatBInternal(std::vector<uchar> &payload, bool fail_is_ok)
             return false;
         }
 
-        out.insert(out.end(), payload.begin()+crc1_pos+2, payload.begin()+crc2_pos);
+        out.insert(out.end(),
+               payload.begin()+static_cast<vector<uchar>::difference_type>(crc1_pos+2),
+               payload.begin()+static_cast<vector<uchar>::difference_type>(crc2_pos));
         if (!fail_is_ok)
         {
             debug("(wmbus) ff b dll crc final %zu-%zu %04x ok\n", crc1_pos+2, crc2_pos, calc_crc);
@@ -4955,7 +4962,7 @@ bool trimCRCsFrameFormatBInternal(std::vector<uchar> &payload, bool fail_is_ok)
 
     debugPayload("(wmbus) trimming frame B", payload);
 
-    out[0] = out.size()-1;
+    out[0] = static_cast<uchar>(out.size()-1);
     size_t new_len = out[0]+1;
     size_t old_size = payload.size();
     payload = out;
@@ -5026,7 +5033,7 @@ FrameStatus checkWMBusFrame(vector<uchar> &data,
                 if (data[i]+1 == (uchar)remaining && data[i+1] == 0x44)
                 {
                     found = true;
-                    offset = i+1;
+                    offset = static_cast<int>(i+1);
                     verbose("(wmbus) out of sync, skipping %d bytes.\n", (int)i);
                     break;
                 }
@@ -5049,7 +5056,7 @@ FrameStatus checkWMBusFrame(vector<uchar> &data,
     }
     *payload_len_out = payload_len;
     *payload_offset = offset;
-    *frame_length = payload_len+offset;
+    *frame_length = static_cast<size_t>(payload_len+offset);
     if (data.size() < *frame_length)
     {
         // Not enough bytes for this payload_len....
@@ -5057,13 +5064,13 @@ FrameStatus checkWMBusFrame(vector<uchar> &data,
         {
             // This is used from simulate files and hex in command line and analyze.
             // Lets be lax and just adjust the length to what is available.
-            payload_len = data.size() - offset;
+                payload_len = static_cast<int>(data.size() - static_cast<size_t>(offset));
             *payload_len_out = payload_len;
-            *frame_length = payload_len+offset;
+                *frame_length = static_cast<size_t>(payload_len+offset);
             warning("(wmbus) not enough bytes, frame length byte changed from %d(%02x) to %d(%02x)!\n",
-                    data[offset-1], data[offset-1],
+                    data[static_cast<size_t>(offset-1)], data[static_cast<size_t>(offset-1)],
                     payload_len, payload_len);
-            data[offset-1] = payload_len;
+                data[static_cast<size_t>(offset-1)] = static_cast<uchar>(payload_len);
 
             return FullFrame;
         }
@@ -5147,7 +5154,7 @@ FrameStatus checkMBusFrame(vector<uchar> &data,
         return ErrorInFrame;
     }
     int payload_len = data[1];
-    *frame_length = payload_len+4+1+1; // start(4)+cs(1)+stop(1)
+    *frame_length = static_cast<size_t>(payload_len+4+1+1); // start(4)+cs(1)+stop(1)
     if (data.size() < *frame_length)
     {
         if (!only_test)
@@ -5173,7 +5180,7 @@ FrameStatus checkMBusFrame(vector<uchar> &data,
         return ErrorInFrame;
     }
 
-    *payload_len_out = *frame_length;
+    *payload_len_out = static_cast<int>(*frame_length);
     *payload_offset = 0;
     if (!only_test)
     {
